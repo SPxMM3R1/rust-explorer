@@ -7,6 +7,7 @@ Clon del **Explorador de Windows 11** escrito desde cero en **Rust + GPUI** (el 
 ## Características
 
 - **Interfaz fiel al Explorador de Windows 11** a 1200×760 (se compara con `capturas/real.png` en desarrollo; ~3,2 % de píxeles distintos, casi todo por el suavizado del texto). Ventana redimensionable, layout adaptable y maximizable, con controles de ventana nativos y fondo Mica.
+- **Mismo icono que el Explorador de Windows**: `build.rs` extrae el icono de `explorer.exe` con `PrivateExtractIconsW` (16, 24, 32, 48, 64 y 256 px) en tiempo de compilación y lo incrusta como recurso del ejecutable (ID 1, el que GPUI carga para la ventana y la barra de tareas), sin guardar ni redistribuir recursos de Microsoft.
 - **Pestañas múltiples**, panel lateral (OneDrive, Descargas, Escritorio, Documentos, Imágenes, Música, Vídeos, Este equipo, unidades y Red), migas clicables, atrás/adelante/subir/actualizar y barra de dirección editable (`Ctrl+L`).
 - **8 vistas** (menú **Ver**): Iconos muy grandes, Iconos grandes, Iconos medianos, Iconos pequeños, Lista, Detalles, Iconos y Contenido. En las vistas de iconos, las imágenes, vídeos, PDF y documentos de Office muestran **miniaturas reales** del Shell (respetando la proporción).
 - **Panel de detalles** y **Panel de vista previa** (miniatura grande e información del elemento seleccionado); **Mostrar › Extensiones de nombre de archivo / Elementos ocultos**.
@@ -63,6 +64,7 @@ Las pruebas de `herramientas/` manejan la ventana real (ratón y teclado inyecta
 
 | Archivo | Contenido |
 |---|---|
+| `build.rs` | Genera el `.ico` del Explorador (desde `explorer.exe`) y lo compila como recurso con `rc.exe` (Windows SDK) al compilar. |
 | `src/main.rs` | Arranque, ventana 1200×760 con Mica, cierre que termina el proceso. |
 | `src/vista.rs` | Toda la interfaz y el estado interactivo (`Explorador`): pestañas, vistas, menús, paneles, selección, teclado. |
 | `src/archivos.rs` | Listado con `FindFirstFileExW`, fechas regionales, tipos, tamaños, unidades, portapapeles, `IFileOperation` y menú contextual nativo. |

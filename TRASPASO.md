@@ -58,6 +58,7 @@ Carpeta: `D:\Users\SP4MM3R\Documents\Codex\explorador` (sin git; `capturas/` y `
 
 | Archivo | Qué es |
 |---|---|
+| `build.rs` | genera en tiempo de compilación `explorador.ico` con el icono de `explorer.exe` (`PrivateExtractIconsW`, tamaños 16/24/32/48/64/256, entradas BMP 32 bits) y lo compila con `rc.exe` del Windows SDK como recurso ID 1 (`cargo:rustc-link-arg`), el que GPUI carga con `LoadImageW` para la ventana y la barra de tareas; si no hay `rc.exe` solo avisa |
 | `Cargo.toml` | gpui / gpui_platform `=0.3.0` sin features por defecto, `image = 0.25`, `raw-window-handle = 0.6` (para el HWND), `windows = 0.62` (Foundation, Gdi, Globalization, Com, DataExchange, Memory, Ole, Time, Shell, Shell_Common, WindowsAndMessaging) |
 | `rust-toolchain.toml` | fija `stable-x86_64-pc-windows-msvc` |
 | `src/main.rs` | arranque, `Iconos::cargar()`, ventana 1200×760 (mínimo 900×560 con `window_min_size`) con `TitlebarOptions { appears_transparent: true }` y `WindowBackgroundAppearance::MicaBackdrop`; `cx.on_window_closed(... cx.quit())` para que cerrar termine el proceso; oculta consola en release |
@@ -204,6 +205,10 @@ Resultado de `diferencias.py` (umbral 24 por canal): **3,2 % de píxeles distint
   - `herramientas/probar_estado.ps1` → `TODO OK`: `k1_inicio_este_equipo.png` (arranque por defecto), `k2_carpeta_default_iconos.png` (carpeta nueva en Iconos), `k3_cambiada_detalles.png`, `k4_reabierta_detalles.png` (recordada al reabrir), `k5_cambiada_grandes.png`, `k6_reabierta_grandes.png`, `k7_windows_default_iconos.png` (C:\Windows sin vista guardada → Iconos), `k8_vuelta_grandes.png` (Alt+Izquierda restaura Iconos grandes). Comprueba además `estado.txt` (`vista<TAB>clave<TAB>5` y luego `…<TAB>1`).
   - `herramientas/probar_seleccion.ps1` → `TODO OK` (3 pasadas seguidas): `s1_rango_shift.png`, `s2_ctrl_agrega.png` (4 seleccionados), `s3_pegado_en_alfa.png` (Ctrl+C/V copia los 4 a Alfa), `s4_ctrl_a_alfa.png`, `s5_vuelta_sin_seleccion.png`, `s6_ctrl_a_todo.png` (5 seleccionados), `s7_shift_flechas.png` (Mayús+Abajo ×2 → 3). El script usa códigos de escaneo reales al inyectar Ctrl/Mayús (con `scan=0` a veces no llegaba el modificador).
   - `probar_vistas.ps1`, `probar_funciones.ps1`, `probar_ver_menu.ps1`, `probar_menu_nativo.ps1`, `probar_ventana.ps1` → `TODO OK`. `capturar_app.ps1` ahora acepta `-Ruta` (por defecto `C:\Windows`) y `-Vista` (por defecto `detalles`) y usa configuración aislada; la comparación con `real.png` sigue en **3,2 %**.
+
+### Sexta pasada: icono del Explorador
+
+- **Icono de la app = icono del Explorador de Windows**: `build.rs` extrae el icono incrustado en `%WINDIR%\explorer.exe` con `PrivateExtractIconsW` a 16, 24, 32, 48, 64 y 256 px (con `GetIconInfo` + `GetDIBits` para los píxeles BGRA y la máscara AND derivada del alfa), escribe `explorador.ico` en `OUT_DIR` y lo compila con `rc.exe` (se busca la versión más nueva en `%ProgramFiles(x86)%\Windows Kits\10\bin\*\x64\rc.exe` o en el PATH) como recurso `1 ICON` en `icono.res`, que se pasa al enlazador con `cargo:rustc-link-arg`. GPUI (`gpui_platform_windows::platform::load_icon`) carga el recurso ID 1 de la imagen del ejecutable al registrar la clase de ventana (`hIcon`/`hIconSm`), así que el icono aparece en la barra de tareas, Alt+Tab y en el propio `.exe` sin tocar código de la app. No se guarda ni redistribuye ningún recurso de Microsoft: el icono se lee del Windows del usuario al compilar. Verificado con `ExtractAssociatedIcon` (muestra la carpeta amarilla con bandeja azul del Explorador) y consultando `GetClassLongPtr(hwnd, GCLP_HICON/GCLP_HICONSM)` en la ventana (ambos no nulos).
 
 ## 6. Diferencias conocidas
 
