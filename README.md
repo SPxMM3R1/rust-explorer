@@ -9,9 +9,9 @@ Clon del **Explorador de Windows 11** escrito desde cero en **Rust + GPUI** (el 
 - **Interfaz fiel al Explorador de Windows 11** a 1200×760 (se compara con `capturas/real.png` en desarrollo; ~3,2 % de píxeles distintos, casi todo por el suavizado del texto). Ventana redimensionable, layout adaptable y maximizable, con controles de ventana nativos y fondo Mica.
 - **Mismo icono que el Explorador de Windows**: `build.rs` extrae el icono de `explorer.exe` con `PrivateExtractIconsW` (16, 24, 32, 48, 64 y 256 px) en tiempo de compilación y lo incrusta como recurso del ejecutable (ID 1, el que GPUI carga para la ventana y la barra de tareas), sin guardar ni redistribuir recursos de Microsoft.
 - **Pestañas múltiples**, panel lateral (OneDrive, Descargas, Escritorio, Documentos, Imágenes, Música, Vídeos, Este equipo, unidades y Red), migas clicables, atrás/adelante/subir/actualizar y barra de dirección editable (`Ctrl+L`).
-- **8 vistas** (menú **Ver**): Iconos muy grandes, Iconos grandes, Iconos medianos, Iconos pequeños, Lista, Detalles, Iconos y Contenido. En las vistas de iconos, las imágenes, vídeos, PDF y documentos de Office muestran **miniaturas reales** del Shell (respetando la proporción).
+- **8 vistas** (menú **Ver**): Iconos muy grandes, Iconos grandes, Iconos medianos, Iconos pequeños, Lista, Detalles, Iconos y Contenido. En las vistas de iconos, las imágenes, vídeos, PDF y documentos de Office muestran **miniaturas reales** del Shell (respetando la proporción). **Iconos grandes** es la vista por defecto y usa la cuadrícula del Explorador real: celdas de ~113 px (15 columnas a 1920 px de ancho), miniaturas de 96 px y el nombre centrado debajo en hasta 4 líneas.
 - **Panel de detalles** y **Panel de vista previa** (miniatura grande e información del elemento seleccionado); **Mostrar › Extensiones de nombre de archivo / Elementos ocultos**.
-- **Vista recordada por carpeta**: al cambiar la vista de una carpeta se guarda en disco y se restaura al volver a ella o al reabrir la aplicación. Arranca en **Este equipo** con la vista **Iconos** por defecto.
+- **Vista recordada por carpeta**: al cambiar la vista de una carpeta se guarda en disco y se restaura al volver a ella o al reabrir la aplicación. Arranca en **Este equipo** con la vista **Iconos grandes** por defecto.
 - **Este equipo** con el encabezado *Dispositivos y unidades* y fichas de unidad con barra de capacidad usada y espacio disponible.
 - **Selección múltiple**: `Ctrl+clic`, `Mayús+clic`, `Ctrl+A`, `Mayús+flechas`, `Esc`.
 - **Operaciones de archivos**: copiar, cortar, pegar, renombrar en línea (`F2`), nueva carpeta (`Ctrl+Shift+N`), eliminar a la papelera (`Supr`) o definitivamente (`Mayús+Supr`) mediante `IFileOperation`; portapapeles `CF_HDROP` compatible con el Explorador real; abrir con el programa predeterminado.
@@ -49,7 +49,18 @@ El estado se guarda en `%LOCALAPPDATA%\Explorador\estado.txt`.
 
 ## Pruebas
 
-Las pruebas de `herramientas/` manejan la ventana real (ratón y teclado inyectados), solo tocan carpetas de prueba en `%TEMP%` y guardan capturas en `capturas/` (ignorada por git):
+Las pruebas de `herramientas/` solo tocan carpetas de prueba en `%TEMP%`, usan una configuración aislada (`EXPLORADOR_CONFIG`) y guardan capturas en `capturas/` (ignorada por git).
+
+**En segundo plano oculto** (`probar_oculto.ps1` + `oculto.ps1`): la ventana se abre fuera de pantalla y sin entrada en la barra de tareas, y los clics, la rueda y las teclas se envían con `PostMessage` (los modificadores se simulan en la cola de entrada compartida), así que no mueven el ratón ni el teclado reales:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File herramientas\probar_oculto.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File herramientas\probar_oculto.ps1 -Exe "$PWD\target\release\explorador.exe"
+```
+
+Cubre: arranque en Este equipo con Iconos grandes, vista por defecto/recordada por carpeta, menú Ver y Mostrar, miniaturas, vista previa, selección múltiple y funciones (F2, nueva carpeta, copiar/mover, Supr, pestañas, barra de dirección y búsqueda).
+
+Pruebas que sí usan la ventana real (ratón/teclado inyectados en el escritorio):
 
 - `probar_estado.ps1` — arranque en Este equipo/Iconos, vista por defecto y vista recordada por carpeta.
 - `probar_seleccion.ps1` — selección múltiple y copiar/pegar de varios elementos.

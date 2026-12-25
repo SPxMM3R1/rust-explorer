@@ -108,9 +108,10 @@ impl Vista {
         })
     }
 
-    /// Vista por defecto del Explorador: «Iconos» (mosaicos), como se pidió.
+    /// Vista por defecto del Explorador: «Iconos grandes» (cuadrícula de miniaturas de 96 px
+    /// con el nombre debajo, como el Explorador real en carpetas con imágenes o vídeos).
     fn por_defecto() -> Vista {
-        Vista::Mosaicos
+        Vista::Grande
     }
 }
 
@@ -134,13 +135,29 @@ fn clave_carpeta(ruta: &std::path::Path) -> String {
 fn celda_metricas(vista: Vista) -> (f32, f32, f32, f32) {
     match vista {
         Vista::ExtraGrande => (272., 308., 12., 10.),
-        Vista::Grande => (132., 144., 12., 8.),
+        Vista::Grande => (113., 164., 0., 6.),
         Vista::Mediano => (116., 96., 14., 8.),
         Vista::Pequeno => (100., 62., 12., 6.),
         Vista::Mosaicos => (216., 62., 10., 4.),
         Vista::Contenido => (300., 68., 10., 4.),
         _ => (116., 96., 14., 8.),
     }
+}
+
+/// Métricas efectivas de una cuadrícula: columnas, ancho de celda, alto de celda y márgenes.
+/// «Iconos grandes» calcula las columnas como el Explorador (celdas de ~113 px: 15 columnas a
+/// 1920 px de ancho) y reparte el ancho disponible entre ellas.
+fn metricas_celda(vista: Vista, ancho_lista: f32) -> (usize, f32, f32, f32, f32) {
+    if vista == Vista::Grande {
+        let margen_x = 0.0;
+        let columnas = ((ancho_lista / 113.0).floor() as usize).max(1);
+        let ancho_celda = (ancho_lista - 2.0 * margen_x) / columnas as f32;
+        return (columnas, ancho_celda, 164.0, margen_x, 6.0);
+    }
+    let (ancho_celda, alto_celda, margen_x, margen_y) = celda_metricas(vista);
+    let columnas =
+        (((ancho_lista - 2.0 * margen_x) / ancho_celda).floor() as usize).max(1);
+    (columnas, ancho_celda, alto_celda, margen_x, margen_y)
 }
 
 /// Tipo de menú emergente.
@@ -589,8 +606,8 @@ impl Explorador {
     fn metricas_grid(&self, vista: Vista) -> (usize, usize) {
         let ancho_lista = self.ancho_lista();
         let alto_lista = (self.alto - 161.0).max(80.0);
-        let (ancho_celda, alto_celda, margen_x, margen_y) = celda_metricas(vista);
-        let columnas = (((ancho_lista - 2.0 * margen_x) / ancho_celda).floor() as usize).max(1);
+        let (columnas, _ancho, alto_celda, _margen_x, margen_y) =
+            metricas_celda(vista, ancho_lista);
         let filas = (((alto_lista - margen_y) / alto_celda).floor() as usize).max(1);
         (columnas, filas)
     }
@@ -1644,8 +1661,14 @@ impl Render for Explorador {
         let vista = window.viewport_size();
         let w = f32::from(vista.width) + 2.0;
         let h = f32::from(vista.height) + 1.0;
+        let cambio_tamano = (self.ancho - w).abs() > 0.5 || (self.alto - h).abs() > 0.5;
         self.ancho = w;
         self.alto = h;
+        // Al cambiar el tamaño de la ventana (p. ej. maximizar) cambian las columnas y filas
+        // visibles: hay que pedir las miniaturas de los elementos que ahora se ven.
+        if cambio_tamano {
+            self.pedir_iconos_visibles(cx);
+        }
         div()
             .relative()
             .size_full()
@@ -1739,7 +1762,16 @@ fn glifo(caracter: char, cx: f32, cy: f32, lado: f32, tam: f32, color: Rgba) -> 
 /// Título de la pestaña: ruta completa si es corta (C:\Windows), si no solo la carpeta.
 fn titulo_de_pestana(ruta: &std::path::Path) -> String {
     let completo = titulo_pestana(ruta);
-    if completo.chars().count() <= 24 {
+    // Como el Explorador: nombre de la carpeta; para la raíz de una unidad o una carpeta
+    // directamente en la raíz (p. ej. C:\Windows) se muestra la ruta completa o la etiqueta.
+    if archivos::es_este_equipo(ruta) || archivos::es_raiz_unidad(ruta) {
+        return completo;
+    }
+    let en_raiz = ruta
+        .parent()
+        .map(archivos::es_raiz_unidad)
+        .unwrap_or(false);
+    if en_raiz {
         return completo;
     }
     ruta.file_name()
@@ -2635,6 +2667,28 @@ fn caja_edicion(x: f32, y: f32, w: f32, h: f32, edicion: &Edicion) -> Div {
         )
 }
 
+/// Nombre de una celda de «Iconos grandes»: centrado, ajusta en varias líneas y corta con
+/// puntos suspensivos a las 4 líneas (como el Explorador real).
+fn nombre_celda_grande(
+    texto: impl Into<SharedString>,
+    x: f32,
+    y: f32,
+    ancho: f32,
+    alto: f32,
+) -> Div {
+    caja(x, y, ancho, alto)
+        .overflow_hidden()
+        .font_family(tema::FUENTE)
+        .text_size(px(12.))
+        .font_weight(tema::PESO_NORMAL)
+        .text_color(tema::texto())
+        .line_height(px(15.))
+        .whitespace_normal()
+        .text_center()
+        .line_clamp(4)
+        .child(texto.into())
+}
+
 /// Texto de una celda de cuadrícula (nombre o línea secundaria), con recorte.
 fn texto_celda(
     texto: impl Into<SharedString>,
@@ -2895,8 +2949,10 @@ fn lista(this: &Explorador, cx: &mut Context<Explorador>, w: f32, h: f32) -> Vec
         }
         vista => {
             // Cuadrícula: iconos (16/48/96/256), Mosaicos y Contenido
-            let (columnas, filas_visibles) = this.metricas_grid(vista);
-            let (ancho_celda, alto_celda, margen_x, margen_y) = celda_metricas(vista);
+            let (columnas, ancho_celda, alto_celda, margen_x, margen_y) =
+                metricas_celda(vista, ancho_lista);
+            let filas_visibles =
+                (((alto_lista - margen_y) / alto_celda).floor() as usize).max(1);
             let total_filas = total_visible.div_ceil(columnas.max(1));
             let tam_ico = vista.tam_icono();
             let tam_f = tam_ico as f32;
@@ -2966,7 +3022,7 @@ fn lista(this: &Explorador, cx: &mut Context<Explorador>, w: f32, h: f32) -> Vec
                     if es_iconos {
                         let y_icono = match vista {
                             Vista::ExtraGrande => 10.,
-                            Vista::Grande => 8.,
+                            Vista::Grande => 0.,
                             Vista::Mediano => 8.,
                             _ => 6.,
                         };
@@ -2983,12 +3039,26 @@ fn lista(this: &Explorador, cx: &mut Context<Explorador>, w: f32, h: f32) -> Vec
                         }
                         let y_nombre = y + y_icono + tam_f + 4.;
                         if let Some(edicion) = editando_esta {
+                            let y_ed = if vista == Vista::Grande {
+                                y + y_icono + tam_f + 2.
+                            } else {
+                                y + alto_celda - 28.
+                            };
                             visuales.push(caja_edicion(
                                 x + 4.,
-                                y + alto_celda - 28.,
+                                y_ed,
                                 ancho_celda - 8.,
                                 24.,
                                 edicion,
+                            ));
+                        } else if vista == Vista::Grande {
+                            // Nombre debajo de la miniatura: centrado, hasta 4 líneas con «…»
+                            visuales.push(nombre_celda_grande(
+                                nombre_visible(entrada, this.mostrar_extensiones),
+                                x + 7.,
+                                y + y_icono + tam_f + 1.,
+                                ancho_celda - 14.,
+                                60.,
                             ));
                         } else {
                             visuales.push(texto_celda(
@@ -3094,6 +3164,27 @@ fn lista(this: &Explorador, cx: &mut Context<Explorador>, w: f32, h: f32) -> Vec
                         ));
                     }
                 }
+            }
+
+            // Rectángulo de foco alrededor del primer elemento (como el Explorador real en
+            // Iconos grandes cuando no hay nada seleccionado).
+            if vista == Vista::Grande
+                && t.seleccion.is_empty()
+                && primera == 0
+                && !visibles.is_empty()
+                && t.renombrando.is_none()
+            {
+                extras.push(
+                    caja(
+                        margen_x + 2.,
+                        margen_y,
+                        ancho_celda - 4.,
+                        alto_celda - 2.,
+                    )
+                    .rounded(px(5.))
+                    .border(px(1.5))
+                    .border_color(gpui::rgba(0xFFFFFFD8)),
+                );
             }
 
             total_unidades = total_filas;

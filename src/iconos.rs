@@ -133,15 +133,33 @@ pub fn miniatura_de_ruta(ruta: &str, lado: i32) -> Option<Arc<RenderImage>> {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     }
     let ruta_w = a_utf16(ruta);
-    let miniatura = unsafe {
-        let fabrica: IShellItemImageFactory =
-            match SHCreateItemFromParsingName(PCWSTR(ruta_w.as_ptr()), None) {
-                Ok(f) => f,
-                Err(_) => return icono_de_ruta(ruta, lado),
-            };
-        imagen_con_flags(&fabrica, lado, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK)
+    let fabrica: IShellItemImageFactory = match unsafe {
+        SHCreateItemFromParsingName(PCWSTR(ruta_w.as_ptr()), None)
+    } {
+        Ok(f) => f,
+        Err(_) => return icono_de_ruta(ruta, lado),
     };
-    miniatura.or_else(|| icono_de_ruta(ruta, lado))
+    // Varios intentos: miniatura ajustada al tamaño; si el proveedor falla (algunos vídeos
+    // grandes no admiten BIGGERSIZEOK o tardan en generar la miniatura), se prueba sin ese
+    // flag y a 256 px antes de caer al icono genérico.
+    let intentos: [(i32, windows::Win32::UI::Shell::SIIGBF); 3] = [
+        (lado, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK),
+        (lado, SIIGBF_THUMBNAILONLY),
+        (lado.max(256), SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK),
+    ];
+    for (lado_intento, flags) in intentos {
+        let resultado = unsafe {
+            fabrica.GetImage(SIZE { cx: lado_intento, cy: lado_intento }, flags)
+        };
+        if let Ok(hbm) = resultado {
+            let imagen = unsafe { hbitmap_a_imagen(hbm) };
+            let _ = unsafe { DeleteObject(HGDIOBJ(hbm.0)) };
+            if imagen.is_some() {
+                return imagen;
+            }
+        }
+    }
+    icono_de_ruta(ruta, lado)
 }
 
 /// Pide al Shell el icono de una carpeta conocida al tamaño pedido.
