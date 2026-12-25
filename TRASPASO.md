@@ -31,7 +31,7 @@ Expectativa ya comunicada: se igualan medidas, colores, fuentes e iconos y se co
 
 ### Bloqueos anteriores: resueltos
 
-- **Ruta larga**: proyecto copiado a `D:\Users\SP4MM3R\Documents\Codex\explorador`. La carpeta temporal original de Claude sigue intacta.
+- **Ruta larga**: el proyecto se movió a `D:\Users\SP4MM3R\Documents\Proyectos IA\Rust Explorer` (antes `D:\Users\SP4MM3R\Documents\Codex\explorador`). La carpeta temporal original de Claude sigue intacta.
 - **`fxc.exe`**: lo aporta el Windows SDK. Además existe `herramientas/compilar_shaders.py`, que compila los 16 `.cso` con `D3DCompile` de `d3dcompiler_47.dll` (por si se vuelve a un entorno sin SDK; con `GPUI_SHADERS_DIR` apuntando a su salida). No hace falta con MSVC + SDK.
 - **GNU**: descartado. El `dlltool` de rustup para `windows-gnu` busca un `as.exe` que no viene en el componente `rust-mingw` y falla. Con MSVC compila todo sin problemas.
 
@@ -54,7 +54,7 @@ El marco visible de 1200×760 no es el cliente de GPUI:
 
 ## 3. Archivos
 
-Carpeta: `D:\Users\SP4MM3R\Documents\Codex\explorador` (sin git; `capturas/` y `target/` en `.gitignore`).
+Carpeta: `D:\Users\SP4MM3R\Documents\Proyectos IA\Rust Explorer` (repositorio git con remoto `https://github.com/SPxMM3R1/rust-explorer`; `capturas/` y `target/` en `.gitignore`).
 
 | Archivo | Qué es |
 |---|---|
